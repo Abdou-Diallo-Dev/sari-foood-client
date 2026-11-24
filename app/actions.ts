@@ -1,8 +1,8 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { MESSAGE_COMMANDES_INDISPONIBLES, restaurantSuspendu } from "@/lib/restaurant-suspendu";
 import { type PanierItem, type ModePaiement, WAVE_PAYMENT_URL } from "@/lib/types";
-
 
 // Pas de solde stocké : on additionne le ledger points_fidelite_mouvements
 // (+1/commande payée, -coût lors d'un échange — cf. migration 0031).
@@ -60,6 +60,8 @@ export async function creerCommandeEnLigne(params: {
     return { error: "Moyen de paiement invalide." };
   }
 
+  if (await restaurantSuspendu(restaurantId)) return { error: MESSAGE_COMMANDES_INDISPONIBLES };
+
   const supabase = createAdminClient();
 
   // Filtre UX best-effort : évite d'engager un client dans un paiement s'il
@@ -93,7 +95,6 @@ export async function creerCommandeEnLigne(params: {
     .from("produits")
     .select("id, nom, prix, actif, restaurant_id, cout_points, categories_produits(pole)")
     .in("id", produitIds);
-
   if (produitsError || !produits) return { error: "Impossible de vérifier le panier." };
 
   const panierValide: {

@@ -1,6 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { MESSAGE_COMMANDES_INDISPONIBLES, restaurantSuspendu } from "@/lib/restaurant-suspendu";
 
 // Mode simulation uniquement : n'autorise la validation/l'échec simulé que
 // tant que la commande est encore en attente de paiement.
@@ -18,6 +19,11 @@ async function simulationAutorisee(id: string): Promise<boolean> {
 export async function simulerPaiementReussi(id: string): Promise<{ error?: string }> {
   if (!(await simulationAutorisee(id))) {
     return { error: "Simulation indisponible pour cette commande." };
+  }
+
+  const restaurantId = process.env.NEXT_PUBLIC_RESTAURANT_ID;
+  if (restaurantId && (await restaurantSuspendu(restaurantId))) {
+    return { error: MESSAGE_COMMANDES_INDISPONIBLES };
   }
 
   // materialiser_commande_en_ligne revérifie et re-résout elle-même la

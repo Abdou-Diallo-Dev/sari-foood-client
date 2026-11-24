@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createPublicClient } from "@/lib/supabase/public";
 import { MenuClient } from "./menu-client";
+import { MESSAGE_COMMANDES_INDISPONIBLES, restaurantSuspendu } from "@/lib/restaurant-suspendu";
 import type { ProduitMenu, ZoneLivraison } from "@/lib/types";
 
 // Désactive le cache statique de Next.js : le menu (produits, images) doit
@@ -15,6 +16,15 @@ export default async function AccueilPage() {
     return (
       <div className="mx-auto max-w-3xl px-4 py-10">
         <p className="text-ink-soft">Configuration manquante (NEXT_PUBLIC_RESTAURANT_ID).</p>
+      </div>
+    );
+  }
+
+  if (await restaurantSuspendu(restaurantId)) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-10">
+        <h1 className="font-display text-2xl font-extrabold text-ink">Sari Food</h1>
+        <p className="mt-3 text-ink-soft">{MESSAGE_COMMANDES_INDISPONIBLES}</p>
       </div>
     );
   }
