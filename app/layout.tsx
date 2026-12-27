@@ -36,7 +36,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr" data-scroll-behavior="smooth" className={`${outfit.variable} ${jakarta.variable}`}>
-      <body className="min-h-screen overflow-x-hidden font-body antialiased selection:bg-orange/20 selection:text-orange">
+      <body className="min-h-screen overflow-x-clip font-body antialiased selection:bg-orange/20 selection:text-orange">
         {children}
       </body>
     </html>

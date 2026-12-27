@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight, Flame, Gift, SearchX, ShoppingBag, Sparkles, Truck } from "lucide-react";
+import { ArrowRight, SearchX, ShoppingBag, Sparkles } from "lucide-react";
 import { creerCommandeEnLigne, obtenirSoldePoints, verifierPaiementEnAttente } from "./actions";
 import { type ModePaiement, type ProduitMenu, type ZoneLivraison } from "@/lib/types";
 import { lireClientInfo, ecrireClientInfo } from "@/lib/client-info";
@@ -14,6 +14,7 @@ import {
 } from "@/lib/paiement-en-attente";
 import { getCategoryMeta } from "@/lib/menu-ui";
 import { HeaderNav } from "./components/HeaderNav";
+import { HeroBannerCarousel } from "./components/HeroBannerCarousel";
 import { CategoryBar, type CategoryItem } from "./components/CategoryBar";
 import { ProductCard } from "./components/ProductCard";
 import { CartSidebar } from "./components/CartSidebar";
@@ -83,6 +84,38 @@ export function MenuClient({
   }, [categories]);
 
   const [activeCategory, setActiveCategory] = useState<string>(defaultCategoryKey);
+  const [visibleCategoryKey, setVisibleCategoryKey] = useState<string>(defaultCategoryKey);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  // Scroll Spy : quand "Tout le menu" est affiché, suit la section visible à l'écran
+  useEffect(() => {
+    if (activeCategory !== "all" || recherche.trim().length > 0) return;
+    if (categories.length === 0) return;
+
+    setVisibleCategoryKey((prev) =>
+      categories.some((c) => c.key === prev) ? prev : categories[0].key,
+    );
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visibles = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visibles[0]) {
+          const key = visibles[0].target.getAttribute("data-category-key");
+          if (key) setVisibleCategoryKey(key);
+        }
+      },
+      { rootMargin: "-22% 0px -60% 0px", threshold: 0 },
+    );
+
+    for (const cat of categories) {
+      const el = sectionRefs.current[cat.key];
+      if (el) observer.observe(el);
+    }
+
+    return () => observer.disconnect();
+  }, [activeCategory, categories, recherche]);
 
   useEffect(() => {
     const enAttente = lirePaiementEnAttente();
@@ -304,44 +337,15 @@ export function MenuClient({
           )}
         </AnimatePresence>
 
-        {/* Bannière d'accueil gourmande & rassurante */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#FF6B00] via-[#FF8A00] to-[#F59E0B] p-5 text-white shadow-warm-lg sm:p-6">
-          <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/15 blur-2xl" />
-          <div className="pointer-events-none absolute -bottom-10 left-1/3 h-32 w-32 rounded-full bg-amber-300/20 blur-xl" />
+        {/* Bannière d'accueil avec carrousel d'images */}
+        <HeroBannerCarousel />
 
-          <div className="relative flex flex-col justify-between gap-4 md:flex-row md:items-center">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold backdrop-blur-sm">
-                <Flame className="h-3.5 w-3.5" />
-                <span>Préparé frais chaque jour à Mbour</span>
-              </div>
-              <h1 className="font-display text-2xl font-black tracking-tight sm:text-3xl">
-                Faites-vous plaisir chez Sari Food 😋
-              </h1>
-              <p className="max-w-xl text-xs font-medium text-white/90 sm:text-sm">
-                Pâtisseries dorées, snacks croustillants, glaces onctueuses et boissons fraîches
-                livrés chauds chez vous en 25-40 min.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3.5 py-2.5 text-xs font-bold backdrop-blur-md">
-                <Truck className="h-4 w-4 shrink-0" />
-                <span>Livraison express</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3.5 py-2.5 text-xs font-bold backdrop-blur-md">
-                <Gift className="h-4 w-4 shrink-0" />
-                <span>+1 pt fidélité / commande</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Barre horizontale des catégories */}
+        {/* Barre horizontale fixe (sticky) des catégories */}
         {categories.length > 0 && !rechercheNorm && (
           <CategoryBar
             categories={categories}
-            activeKey={activeCategory}
+            selectedFilter={activeCategory}
+            highlightedCategoryKey={visibleCategoryKey}
             onSelect={setActiveCategory}
             totalCount={produits.length}
           />
@@ -435,7 +439,14 @@ export function MenuClient({
                   : getCategoryMeta(section.nom, section.pole);
 
                 return (
-                  <section key={section.key} className="flex flex-col gap-4">
+                  <section
+                    key={section.key}
+                    ref={(el) => {
+                      if (!section.isSearch) sectionRefs.current[section.key] = el;
+                    }}
+                    data-category-key={section.isSearch ? undefined : section.key}
+                    className="flex scroll-mt-36 flex-col gap-4"
+                  >
                     {/* En-tête de section chaleureux */}
                     <div className="flex flex-wrap items-end justify-between gap-3 rounded-3xl border border-line/80 bg-surface/80 px-5 py-4 shadow-sm">
                       <div className="flex items-center gap-3">

@@ -28,7 +28,10 @@ export function HeaderNav({
   const badgeCount = hasPaiementEnAttente ? Math.max(1, nombreArticles) : nombreArticles;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line/80 bg-surface/90 backdrop-blur-xl shadow-[0_4px_24px_rgba(255,107,0,0.06)]">
+    <header
+      id="sari-header"
+      className="sticky top-0 z-30 border-b border-line/80 bg-surface/90 backdrop-blur-xl shadow-[0_4px_24px_rgba(255,107,0,0.06)]"
+    >
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:gap-0 lg:py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Logo & identité Sari Food */}
@@ -48,8 +51,9 @@ export function HeaderNav({
 
             <div className="flex flex-col">
               <div className="flex items-center gap-2">
-                <span className="font-display text-xl font-black tracking-tight text-ink sm:text-2xl">
-                  Sari <span className="text-orange">Food</span>
+                <span className="font-display text-xl font-black tracking-tight sm:text-2xl">
+                  <span className="text-[#FF6600]">Sari</span>{" "}
+                  <span className="text-[#6BB818]">Food</span>
                 </span>
                 <span className="hidden items-center gap-1 rounded-full bg-green/10 px-2.5 py-0.5 text-[11px] font-bold text-green sm:inline-flex">
                   <span className="relative flex h-2 w-2">
@@ -136,9 +140,9 @@ export function HeaderNav({
             {/* Bouton Mes Commandes */}
             <Link
               href="/mes-commandes"
-              className="relative inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#FF6B00] to-[#FF8A00] px-3.5 py-2.5 text-xs font-bold text-white shadow-glow transition hover:brightness-105 active:scale-95 sm:px-4 sm:text-sm"
+              className="relative inline-flex items-center gap-2 rounded-2xl bg-[#6BB818] px-3.5 py-2.5 text-xs font-bold text-white shadow-[0_8px_20px_-4px_rgba(107,184,24,0.45)] transition hover:bg-[#589C12] active:scale-95 sm:px-4 sm:text-sm"
             >
-              <ShoppingBag className="h-4 w-4" />
+              <ShoppingBag className="h-4 w-4 text-white" />
               <span className="hidden sm:inline">Mes Commandes</span>
               <span className="sm:hidden">Commandes</span>
               {badgeCount > 0 && (
@@ -146,7 +150,7 @@ export function HeaderNav({
                   key={badgeCount}
                   initial={{ scale: 0.6 }}
                   animate={{ scale: 1 }}
-                  className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-[11px] font-black text-orange shadow-sm"
+                  className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-[11px] font-black text-[#589C12] shadow-sm"
                 >
                   {badgeCount}
                 </motion.span>

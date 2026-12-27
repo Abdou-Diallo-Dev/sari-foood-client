@@ -95,7 +95,7 @@ export function CartSidebar({
   return (
     <aside
       id="panier-panel"
-      className="flex h-fit scroll-mt-24 flex-col gap-5 rounded-3xl border border-line bg-surface p-5 shadow-warm-lg lg:sticky lg:top-24"
+      className="flex h-fit scroll-mt-36 flex-col gap-5 rounded-3xl border border-line bg-surface p-5 shadow-warm-lg lg:sticky lg:top-36"
     >
       {/* En-tête du panier */}
       <div className="flex items-center justify-between border-b border-line pb-4">
