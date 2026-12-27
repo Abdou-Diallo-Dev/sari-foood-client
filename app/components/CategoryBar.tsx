@@ -66,8 +66,14 @@ export function CategoryBar({
   }, [stickyTop]);
 
   // Centre doucement la pilule active dans la barre horizontale au scroll ou au clic
+  // (ignore le tout premier rendu pour laisser "Tout le menu" visible sur mobile)
+  const isFirstRenderRef = useRef(true);
   const scrollTargetKey = selectedFilter === "all" ? highlightedCategoryKey : selectedFilter;
   useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
     if (!scrollTargetKey) return;
     btnRefs.current[scrollTargetKey]?.scrollIntoView({
       behavior: "smooth",
