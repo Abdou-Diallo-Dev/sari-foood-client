@@ -4,25 +4,41 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Flame, Gift, Truck } from "lucide-react";
 
-// Remplacez ou ajoutez simplement vos propres chemins d'images dans ce tableau :
-const bannerImages = [
+// Remplacez ou ajoutez simplement vos images (/images/...) ou vidéos (/videos/...) ici :
+// Formats vidéo supportés : .mp4, .webm, .mov, .m4v
+const bannerMedia = [
+  "/videos/WhatsApp Video 2026-12-27 at 22.54.37.mp4",
+  "/videos/WhatsApp Video 2026-12-27 at 22.54.40.mp4",
+  "/videos/WhatsApp Video 2026-12-27 at 22.54.41.mp4",
+  "/images/banner-fastfood.jpg",
+  "/images/banner-burger.jpg",
+  "/images/banner-patisserie.jpg",
   "/images/slide1.jpg",
   "/images/slide2.jpg",
   "/images/slide3.jpg",
   "/images/slide4.jpg",
+  "/images/slide5.jpg",
 ];
+
+function isVideoSrc(src: string): boolean {
+  return /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(src);
+}
 
 export function HeroBannerCarousel() {
   const [index, setIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
+  const currentSrc = bannerMedia[index];
+  const currentIsVideo = isVideoSrc(currentSrc);
+
   useEffect(() => {
-    if (isPaused || bannerImages.length <= 1) return;
-    const timer = setInterval(() => {
-      setIndex((prev) => (prev + 1) % bannerImages.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [isPaused]);
+    if (isPaused || bannerMedia.length <= 1) return;
+    const delay = currentIsVideo ? 7000 : 4000;
+    const timer = setTimeout(() => {
+      setIndex((prev) => (prev + 1) % bannerMedia.length);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [index, isPaused, currentIsVideo]);
 
   return (
     <section
@@ -30,19 +46,36 @@ export function HeroBannerCarousel() {
       onMouseLeave={() => setIsPaused(false)}
       className="relative overflow-hidden rounded-3xl bg-stone-900 p-5 text-white shadow-warm-lg sm:p-8"
     >
-      {/* Carrousel d'images pleine largeur (100% largeur et hauteur de la bannière) */}
+      {/* Carrousel d'images et de vidéos pleine largeur (100% largeur et hauteur) */}
       <div className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden">
         <AnimatePresence mode="sync">
-          <motion.img
-            key={bannerImages[index]}
-            src={bannerImages[index]}
-            alt={`Spécialité Sari Food ${index + 1}`}
-            initial={{ opacity: 0, scale: 1.04 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.75, ease: "easeOut" }}
-            className="absolute inset-0 h-full w-full object-cover object-center"
-          />
+          {currentIsVideo ? (
+            <motion.video
+              key={currentSrc}
+              src={encodeURI(currentSrc)}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.75, ease: "easeOut" }}
+              className="absolute inset-0 h-full w-full object-cover object-center"
+            />
+          ) : (
+            <motion.img
+              key={currentSrc}
+              src={currentSrc}
+              alt={`Spécialité Sari Food ${index + 1}`}
+              initial={{ opacity: 0, scale: 1.04 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.75, ease: "easeOut" }}
+              className="absolute inset-0 h-full w-full object-cover object-center"
+            />
+          )}
         </AnimatePresence>
 
         {/* Voile sombre léger et transparent pour assurer la lisibilité du texte blanc */}
@@ -80,13 +113,13 @@ export function HeroBannerCarousel() {
         </div>
 
         {/* Points indicateurs discrets en bas à droite */}
-        {bannerImages.length > 1 && (
+        {bannerMedia.length > 1 && (
           <div
             className="flex items-center gap-1.5 self-end rounded-full bg-black/35 px-2.5 py-1.5 backdrop-blur-md"
             role="tablist"
             aria-label="Diapositives de la bannière"
           >
-            {bannerImages.map((src, i) => {
+            {bannerMedia.map((src, i) => {
               const active = i === index;
               return (
                 <button
@@ -94,7 +127,7 @@ export function HeroBannerCarousel() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  aria-label={`Afficher la photo ${i + 1}`}
+                  aria-label={`Afficher le média ${i + 1}`}
                   onClick={() => setIndex(i)}
                   className={`h-2 rounded-full transition-all duration-300 ${
                     active ? "w-6 bg-white" : "w-2 bg-white/55 hover:bg-white/85"
