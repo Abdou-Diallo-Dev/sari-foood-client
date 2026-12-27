@@ -35,7 +35,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr" className={`${outfit.variable} ${jakarta.variable}`}>
+    <html lang="fr" data-scroll-behavior="smooth" className={`${outfit.variable} ${jakarta.variable}`}>
       <body className="min-h-screen overflow-x-hidden font-body antialiased selection:bg-orange/20 selection:text-orange">
         {children}
       </body>

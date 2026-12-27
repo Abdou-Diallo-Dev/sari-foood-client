@@ -19,9 +19,9 @@ import { ProductCard } from "./components/ProductCard";
 import { CartSidebar } from "./components/CartSidebar";
 
 const POLE_ORDER: Record<ProduitMenu["pole"], number> = {
-  patisserie: 0,
-  boulangerie: 1,
-  fastfood: 2,
+  fastfood: 0,
+  patisserie: 1,
+  boulangerie: 2,
 };
 
 type LignePanier = { produit_id: string; quantite: number; avecPoints?: boolean };
@@ -68,16 +68,18 @@ export function MenuClient({
     return Array.from(map.values());
   }, [produits]);
 
-  // Sélectionne Pâtisserie par défaut comme sur la maquette, sinon la première catégorie
+  // Met Fast-Food au premier plan par défaut (catégorie la plus recommandée)
   const defaultCategoryKey = useMemo(() => {
-    const pat = categories.find((c) =>
-      c.nom
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .includes("patisser"),
+    const fast = categories.find(
+      (c) =>
+        c.pole === "fastfood" ||
+        c.nom
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .includes("fast"),
     );
-    return pat?.key ?? categories[0]?.key ?? "all";
+    return fast?.key ?? categories[0]?.key ?? "all";
   }, [categories]);
 
   const [activeCategory, setActiveCategory] = useState<string>(defaultCategoryKey);
@@ -443,9 +445,16 @@ export function MenuClient({
                           {meta.emoji}
                         </span>
                         <div>
-                          <h2 className="font-display text-xl font-black tracking-tight text-ink sm:text-2xl">
-                            {meta.emoji} {meta.displayTitle}
-                          </h2>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-display text-xl font-black tracking-tight text-ink sm:text-2xl">
+                              {meta.displayTitle}
+                            </h2>
+                            {!section.isSearch && section.pole === "fastfood" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#FF6B00] to-[#F59E0B] px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm">
+                                ⭐ Recommandé
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs font-medium text-ink-soft sm:text-sm">
                             {meta.subtitle}
                           </p>

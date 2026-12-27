@@ -79,7 +79,7 @@ export function HeaderNav({
                 type="search"
                 value={recherche}
                 onChange={(e) => onRechercheChange(e.target.value)}
-                placeholder="Rechercher un plat, un burger, une glace..."
+                placeholder="Rechercher un plat, burger, glace..."
                 aria-label="Rechercher un plat"
                 className="w-full rounded-2xl border border-line bg-paper py-2.5 pl-10 pr-9 text-sm font-medium text-ink placeholder:text-ink-soft/75 outline-none transition focus:border-orange focus:bg-white focus:ring-4 focus:ring-orange/10"
               />

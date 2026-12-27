@@ -73,7 +73,7 @@ export function getCategoryMeta(nomCategorie: string, pole?: string): CategoryMe
       accentBg: "bg-sky-500/10 text-sky-600",
     };
   }
-  if (n.includes("jus") || n.includes("soda") || n.includes("boisson fraiche")) {
+  if (n.includes("jus") || n.includes("soda") || n.includes("boisson")) {
     return {
       emoji: "🥤",
       displayTitle: nomCategorie || "Jus Naturels & Sodas",
