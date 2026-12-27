@@ -1,17 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { ArrowRight, Flame, Gift, SearchX, ShoppingBag, Sparkles, Truck } from "lucide-react";
 import { creerCommandeEnLigne, obtenirSoldePoints, verifierPaiementEnAttente } from "./actions";
 import { type ModePaiement, type ProduitMenu, type ZoneLivraison } from "@/lib/types";
 import { lireClientInfo, ecrireClientInfo } from "@/lib/client-info";
 import { lirePanierPrefill } from "@/lib/panier-prefill";
-import { lirePaiementEnAttente, ecrirePaiementEnAttente, effacerPaiementEnAttente } from "@/lib/paiement-en-attente";
+import {
+  lirePaiementEnAttente,
+  ecrirePaiementEnAttente,
+  effacerPaiementEnAttente,
+} from "@/lib/paiement-en-attente";
+import { getCategoryMeta } from "@/lib/menu-ui";
+import { HeaderNav } from "./components/HeaderNav";
+import { CategoryBar, type CategoryItem } from "./components/CategoryBar";
+import { ProductCard } from "./components/ProductCard";
+import { CartSidebar } from "./components/CartSidebar";
 
-const POLES = [
-  { value: "patisserie", label: "Pâtisserie" },
-  { value: "boulangerie", label: "Boulangerie" },
-  { value: "fastfood", label: "Fast-Food" },
-] as const;
+const POLE_ORDER: Record<ProduitMenu["pole"], number> = {
+  patisserie: 0,
+  boulangerie: 1,
+  fastfood: 2,
+};
 
 type LignePanier = { produit_id: string; quantite: number; avecPoints?: boolean };
 
@@ -31,16 +42,46 @@ export function MenuClient({
   const [clientTelephone, setClientTelephone] = useState("");
   const [adresseLivraison, setAdresseLivraison] = useState("");
   const [zoneLivraisonId, setZoneLivraisonId] = useState("");
-  const modePaiement: ModePaiement = "wave";
+  const [modePaiement, setModePaiement] = useState<ModePaiement>("wave");
   const [soldePoints, setSoldePoints] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [urlPaiementEnAttente, setUrlPaiementEnAttente] = useState<string | null>(null);
+  const [recherche, setRecherche] = useState("");
 
-  // Bandeau de reprise si le client a quitté l'écran de paiement simulé sans
-  // finaliser (cf. lib/paiement-en-attente.ts) : on revérifie toujours côté
-  // serveur que la commande est encore en attente avant de proposer un lien,
-  // au cas où elle aurait été payée/expirée entre-temps sur un autre onglet.
+  // Construction ordonnée et dédupliquée des catégories issues de Supabase
+  const categories = useMemo<CategoryItem[]>(() => {
+    const map = new Map<string, CategoryItem>();
+    const tries = [...produits].sort(
+      (a, b) => (POLE_ORDER[a.pole] ?? 9) - (POLE_ORDER[b.pole] ?? 9),
+    );
+    for (const p of tries) {
+      const nom = p.categorie || p.pole || "Spécialités";
+      const key = `${p.pole}::${nom}`;
+      const existant = map.get(key);
+      if (existant) {
+        existant.count += 1;
+      } else {
+        map.set(key, { key, nom, pole: p.pole, count: 1 });
+      }
+    }
+    return Array.from(map.values());
+  }, [produits]);
+
+  // Sélectionne Pâtisserie par défaut comme sur la maquette, sinon la première catégorie
+  const defaultCategoryKey = useMemo(() => {
+    const pat = categories.find((c) =>
+      c.nom
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .includes("patisser"),
+    );
+    return pat?.key ?? categories[0]?.key ?? "all";
+  }, [categories]);
+
+  const [activeCategory, setActiveCategory] = useState<string>(defaultCategoryKey);
+
   useEffect(() => {
     const enAttente = lirePaiementEnAttente();
     if (!enAttente) return;
@@ -61,9 +102,6 @@ export function MenuClient({
     setAdresseLivraison(info.adresse);
   }, []);
 
-  // Recommande la même commande depuis /mes-commandes : reconstitue le
-  // panier à partir des produits toujours au menu (un article retiré depuis
-  // est simplement ignoré).
   useEffect(() => {
     const prefill = lirePanierPrefill();
     if (!prefill) return;
@@ -78,8 +116,6 @@ export function MenuClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule lecture au montage
   }, []);
 
-  // Solde de points recalculé au fil de la saisie du téléphone (identifiant
-  // du client, pas de compte) — un léger débounce évite une requête par frappe.
   useEffect(() => {
     const numero = clientTelephone.trim();
     if (!numero) {
@@ -92,97 +128,44 @@ export function MenuClient({
     return () => clearTimeout(id);
   }, [clientTelephone]);
 
-  const produitsParPole = useMemo(() => {
-    const groupes: Record<string, Record<string, ProduitMenu[]>> = {
-      patisserie: {},
-      boulangerie: {},
-      fastfood: {},
-    };
-    for (const p of produits) {
-      groupes[p.pole][p.categorie] ??= [];
-      groupes[p.pole][p.categorie].push(p);
-    }
-    return groupes;
-  }, [produits]);
+  const rechercheNorm = recherche.trim().toLowerCase();
 
-  const polesVisibles = POLES.filter((pole) => Object.keys(produitsParPole[pole.value]).length > 0);
-
-  const categoriesVisibles = polesVisibles.flatMap((pole) =>
-    Object.keys(produitsParPole[pole.value]).map((nom) => ({ pole: pole.value, nom, cle: `${pole.value}::${nom}` })),
-  );
-
-  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
-  const categorieRefs = useRef<Record<string, HTMLElement | null>>({});
-  const [poleActif, setPoleActif] = useState<string>(polesVisibles[0]?.value ?? POLES[0].value);
-  const [categorieActive, setCategorieActive] = useState<string>(categoriesVisibles[0]?.cle ?? "");
-
-  // Barre d'onglets figée : surligne le pôle actuellement visible pendant
-  // le scroll, plutôt que de dépendre d'un seul clic pour se repérer.
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entrees) => {
-        const visible = entrees.find((e) => e.isIntersecting);
-        if (visible) setPoleActif(visible.target.getAttribute("data-pole") ?? "");
-      },
-      { rootMargin: "-15% 0px -70% 0px" },
-    );
-
-    for (const pole of polesVisibles) {
-      const el = sectionRefs.current[pole.value];
-      if (el) observer.observe(el);
+  // Filtrage dynamique (recherche globale ou catégorie sélectionnée)
+  const sectionsAffichees = useMemo(() => {
+    if (rechercheNorm) {
+      const matches = produits.filter(
+        (p) =>
+          p.nom.toLowerCase().includes(rechercheNorm) ||
+          p.categorie.toLowerCase().includes(rechercheNorm),
+      );
+      return matches.length > 0
+        ? [
+            {
+              key: "search",
+              nom: `Résultats pour « ${recherche.trim()} »`,
+              pole: "patisserie",
+              items: matches,
+              isSearch: true,
+            },
+          ]
+        : [];
     }
 
-    return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sections stables tant que produits ne change pas
-  }, [produits]);
+    const catsCibles =
+      activeCategory === "all"
+        ? categories
+        : categories.filter((c) => c.key === activeCategory);
 
-  // Même principe pour les catégories : sans ça, seuls les 3 pôles se
-  // surlignaient pendant le scroll, les catégories restaient toutes dans le
-  // même état visuel quelle que soit la position réelle dans la page.
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entrees) => {
-        const visible = entrees.find((e) => e.isIntersecting);
-        if (visible) setCategorieActive(visible.target.getAttribute("data-categorie") ?? "");
-      },
-      { rootMargin: "-15% 0px -70% 0px" },
-    );
-
-    for (const cat of categoriesVisibles) {
-      const el = categorieRefs.current[cat.cle];
-      if (el) observer.observe(el);
-    }
-
-    return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sections stables tant que produits ne change pas
-  }, [produits]);
-
-  // Barre figée = pas de scrollbar visible (cf. className du <nav>) : c'est
-  // ce useEffect qui la fait suivre le scroll de la page, en ramenant le
-  // bouton actif dans la zone visible plutôt que de forcer l'utilisateur à
-  // swiper lui-même pour retrouver où il en est.
-  const poleBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const categorieBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-
-  useEffect(() => {
-    poleBtnRefs.current[poleActif]?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-  }, [poleActif]);
-
-  useEffect(() => {
-    categorieBtnRefs.current[categorieActive]?.scrollIntoView({
-      behavior: "smooth",
-      inline: "center",
-      block: "nearest",
-    });
-  }, [categorieActive]);
-
-  function allerAuPole(pole: string) {
-    sectionRefs.current[pole]?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function allerALaCategorie(cle: string) {
-    categorieRefs.current[cle]?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+    return catsCibles
+      .map((cat) => ({
+        key: cat.key,
+        nom: cat.nom,
+        pole: cat.pole,
+        items: produits.filter((p) => `${p.pole}::${p.categorie || p.pole || "Spécialités"}` === cat.key),
+        isSearch: false,
+      }))
+      .filter((s) => s.items.length > 0);
+  }, [activeCategory, categories, produits, recherche, rechercheNorm]);
 
   const lignes = Object.entries(panier).map(([cle, ligne]) => ({ cle, ...ligne }));
   const sousTotal = lignes.reduce((s, l) => {
@@ -228,18 +211,27 @@ export function MenuClient({
       if (!existant) return prev;
       const quantite = existant.quantite + delta;
       if (quantite <= 0) {
-        const { [cle]: _retire, ...reste } = prev;
+        const reste = { ...prev };
+        delete reste[cle];
         return reste;
       }
       return { ...prev, [cle]: { ...existant, quantite } };
     });
   }
 
+  function supprimerLigne(cle: string) {
+    setPanier((prev) => {
+      const reste = { ...prev };
+      delete reste[cle];
+      return reste;
+    });
+  }
+
   function payer() {
     setMessage(null);
-    if (!clientNom.trim()) return setMessage("Indiquez votre nom.");
+    if (!clientNom.trim()) return setMessage("Indiquez votre nom complet.");
     if (!clientTelephone.trim()) return setMessage("Indiquez votre numéro de téléphone.");
-    if (!adresseLivraison.trim()) return setMessage("Indiquez votre adresse de livraison.");
+    if (!adresseLivraison.trim()) return setMessage("Indiquez votre adresse précise de livraison.");
     if (zonesLivraison.length > 0 && !zoneLivraisonId) {
       return setMessage("Choisissez votre zone de livraison.");
     }
@@ -277,323 +269,290 @@ export function MenuClient({
   const nombreArticles = lignes.reduce((s, l) => s + l.quantite, 0);
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-6 pb-24 lg:grid-cols-[1fr_340px] lg:pb-0">
-      <div className="flex min-w-0 flex-col gap-6">
-        {urlPaiementEnAttente && (
-          <a
-            href={urlPaiementEnAttente}
-            className="flex items-center justify-between gap-3 rounded-card border border-orange bg-orange/10 px-4 py-3 text-sm font-bold text-orange transition hover:bg-orange/15"
-          >
-            <span>Vous avez un paiement en attente</span>
-            <span className="shrink-0 underline">Reprendre →</span>
-          </a>
+    <div className="min-h-screen pb-24 lg:pb-12">
+      <HeaderNav
+        recherche={recherche}
+        onRechercheChange={setRecherche}
+        zonesLivraison={zonesLivraison}
+        zoneLivraisonId={zoneLivraisonId}
+        onZoneChange={setZoneLivraisonId}
+        nombreArticles={nombreArticles}
+        hasPaiementEnAttente={Boolean(urlPaiementEnAttente)}
+      />
+
+      <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 pt-5 sm:px-6">
+        {/* Bandeau reprise paiement en attente */}
+        <AnimatePresence>
+          {urlPaiementEnAttente && (
+            <motion.a
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              href={urlPaiementEnAttente}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-orange/30 bg-gradient-to-r from-orange/15 via-gold/10 to-orange/10 px-5 py-3.5 text-sm font-bold text-orange shadow-warm transition hover:brightness-95"
+            >
+              <span className="flex items-center gap-2">
+                <span className="text-lg">⏳</span>
+                <span>Vous avez une commande en attente de paiement</span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-orange px-3 py-1.5 text-xs font-extrabold text-white shadow-sm">
+                Reprendre <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </motion.a>
+          )}
+        </AnimatePresence>
+
+        {/* Bannière d'accueil gourmande & rassurante */}
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#FF6B00] via-[#FF8A00] to-[#F59E0B] p-5 text-white shadow-warm-lg sm:p-6">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/15 blur-2xl" />
+          <div className="pointer-events-none absolute -bottom-10 left-1/3 h-32 w-32 rounded-full bg-amber-300/20 blur-xl" />
+
+          <div className="relative flex flex-col justify-between gap-4 md:flex-row md:items-center">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold backdrop-blur-sm">
+                <Flame className="h-3.5 w-3.5" />
+                <span>Préparé frais chaque jour à Mbour</span>
+              </div>
+              <h1 className="font-display text-2xl font-black tracking-tight sm:text-3xl">
+                Faites-vous plaisir chez Sari Food 😋
+              </h1>
+              <p className="max-w-xl text-xs font-medium text-white/90 sm:text-sm">
+                Pâtisseries dorées, snacks croustillants, glaces onctueuses et boissons fraîches
+                livrés chauds chez vous en 25-40 min.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3.5 py-2.5 text-xs font-bold backdrop-blur-md">
+                <Truck className="h-4 w-4 shrink-0" />
+                <span>Livraison express</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3.5 py-2.5 text-xs font-bold backdrop-blur-md">
+                <Gift className="h-4 w-4 shrink-0" />
+                <span>+1 pt fidélité / commande</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Barre horizontale des catégories */}
+        {categories.length > 0 && !rechercheNorm && (
+          <CategoryBar
+            categories={categories}
+            activeKey={activeCategory}
+            onSelect={setActiveCategory}
+            totalCount={produits.length}
+          />
         )}
 
-        {(polesVisibles.length > 1 || categoriesVisibles.length > 1) && (
-          <nav className="sticky top-0 z-10 -mx-4 flex max-w-[100vw] items-center gap-2 overflow-x-auto border-b border-line bg-paper/95 px-4 py-3 backdrop-blur [-ms-overflow-style:none] [scrollbar-width:none] sm:mx-0 sm:max-w-full sm:rounded-card sm:border sm:px-3 [&::-webkit-scrollbar]:hidden">
-            {polesVisibles.length > 1 &&
-              polesVisibles.map((pole) => (
-                <button
-                  key={pole.value}
-                  ref={(el) => {
-                    poleBtnRefs.current[pole.value] = el;
-                  }}
-                  onClick={() => allerAuPole(pole.value)}
-                  className="shrink-0 rounded-[9px] px-3 py-1.5 text-sm font-bold text-ink-soft transition hover:bg-surface hover:text-ink"
-                >
-                  {pole.label}
-                </button>
-              ))}
-
-            {polesVisibles.length > 1 && categoriesVisibles.length > 0 && (
-              <span className="h-5 w-px shrink-0 bg-line" />
+        {/* Grille principale : 2/3 produits à gauche, 1/3 panier à droite */}
+        <div className="grid min-w-0 grid-cols-1 gap-7 lg:grid-cols-[1fr_390px] xl:grid-cols-[1fr_410px]">
+          {/* Colonne gauche : Produits */}
+          <div className="flex min-w-0 flex-col gap-6">
+            {/* Espace Fidélité si le client a des points */}
+            {clientTelephone.trim() && soldePoints > 0 && produitsEchangeables.length > 0 && (
+              <section className="rounded-3xl border border-green/30 bg-gradient-to-br from-green/10 via-white to-amber-50/40 p-5 shadow-warm">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 font-display text-lg font-black text-green">
+                      <Sparkles className="h-5 w-5" />
+                      Vos points de fidélité : {soldePoints} pts 🎁
+                    </h2>
+                    <p className="text-xs font-medium text-ink-soft">
+                      1 point gagné par commande. Échangez vos points contre un article offert !
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {produitsEchangeables.map((p) => {
+                    const accessible = (p.coutPoints ?? 0) <= pointsRestants;
+                    const quantiteAjoutee = panier[cleLigne(p.id, true)]?.quantite ?? 0;
+                    return (
+                      <motion.button
+                        key={p.id}
+                        type="button"
+                        whileTap={accessible ? { scale: 0.96 } : undefined}
+                        onClick={() => echangerAvecPoints(p)}
+                        disabled={!accessible}
+                        className={`relative rounded-2xl border p-3 text-left transition ${
+                          accessible
+                            ? "border-green/40 bg-white shadow-sm hover:border-green hover:shadow-md"
+                            : "cursor-not-allowed border-line bg-paper/60 opacity-55"
+                        }`}
+                      >
+                        {quantiteAjoutee > 0 && (
+                          <span className="absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-green px-1.5 text-[11px] font-extrabold text-white shadow">
+                            {quantiteAjoutee}
+                          </span>
+                        )}
+                        <div className="truncate font-display text-sm font-bold text-ink">
+                          {p.nom}
+                        </div>
+                        <div className="mt-1 inline-flex items-center rounded-full bg-green/10 px-2 py-0.5 text-xs font-extrabold text-green">
+                          {p.coutPoints} pts • Offert
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </section>
             )}
 
-            {categoriesVisibles.map((cat) => (
-              <button
-                key={cat.cle}
-                ref={(el) => {
-                  categorieBtnRefs.current[cat.cle] = el;
-                }}
-                onClick={() => allerALaCategorie(cat.cle)}
-                className={`shrink-0 rounded-[9px] border px-2.5 py-1 text-xs font-bold transition ${
-                  categorieActive === cat.cle
-                    ? "border-orange bg-orange/10 text-orange"
-                    : "border-line text-ink-soft hover:border-orange hover:text-orange"
-                }`}
-              >
-                {cat.nom}
-              </button>
-            ))}
-          </nav>
-        )}
+            {/* État recherche vide */}
+            {sectionsAffichees.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-line bg-surface px-6 py-14 text-center shadow-warm">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-orange/10 text-orange">
+                  <SearchX className="h-8 w-8" />
+                </div>
+                <h2 className="font-display text-xl font-extrabold text-ink">
+                  Aucun plat trouvé pour « {recherche.trim()} »
+                </h2>
+                <p className="max-w-md text-sm text-ink-soft">
+                  Essayez un autre mot-clé ou parcourez toutes nos catégories gourmandes.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecherche("");
+                    setActiveCategory("all");
+                  }}
+                  className="mt-2 rounded-2xl bg-gradient-to-r from-[#FF6B00] to-[#FF8A00] px-5 py-2.5 text-sm font-bold text-white shadow-glow transition hover:brightness-105"
+                >
+                  Afficher tout le menu
+                </button>
+              </div>
+            ) : (
+              sectionsAffichees.map((section) => {
+                const meta = section.isSearch
+                  ? {
+                      emoji: "🔍",
+                      displayTitle: section.nom,
+                      subtitle: `${section.items.length} délice${section.items.length > 1 ? "s" : ""} trouvé${section.items.length > 1 ? "s" : ""}`,
+                      accentBg: "bg-orange/10 text-orange",
+                    }
+                  : getCategoryMeta(section.nom, section.pole);
 
-        {clientTelephone.trim() && soldePoints > 0 && produitsEchangeables.length > 0 && (
-          <section className="rounded-card border border-green/40 bg-green/5 p-5">
-            <h2 className="mb-1 font-display text-lg font-extrabold text-green">
-              🎁 Vos points de fidélité : {soldePoints}
-            </h2>
-            <p className="mb-4 text-xs text-ink-soft opacity-80">
-              1 point gagné par commande. Échangez-les contre un produit offert.
-            </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {produitsEchangeables.map((p) => {
-                const accessible = (p.coutPoints ?? 0) <= pointsRestants;
-                const quantiteAjoutee = panier[cleLigne(p.id, true)]?.quantite ?? 0;
                 return (
-                  <button
-                    key={p.id}
-                    onClick={() => echangerAvecPoints(p)}
-                    disabled={!accessible}
-                    className={`relative rounded-[11px] border px-3 py-2.5 text-left transition active:scale-[0.97] ${
-                      accessible
-                        ? "border-green/40 bg-surface hover:border-green"
-                        : "cursor-not-allowed border-line bg-line/10 opacity-50"
-                    }`}
-                  >
-                    {quantiteAjoutee > 0 && (
-                      <span className="absolute right-1.5 top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-green px-1 text-[11px] font-extrabold text-white shadow">
-                        {quantiteAjoutee}
-                      </span>
-                    )}
-                    <div className="text-sm font-bold text-ink">{p.nom}</div>
-                    <div className="text-xs font-bold text-green">{p.coutPoints} pts</div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
+                  <section key={section.key} className="flex flex-col gap-4">
+                    {/* En-tête de section chaleureux */}
+                    <div className="flex flex-wrap items-end justify-between gap-3 rounded-3xl border border-line/80 bg-surface/80 px-5 py-4 shadow-sm">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`flex h-12 w-12 items-center justify-center rounded-2xl text-2xl shadow-inner ${meta.accentBg}`}
+                        >
+                          {meta.emoji}
+                        </span>
+                        <div>
+                          <h2 className="font-display text-xl font-black tracking-tight text-ink sm:text-2xl">
+                            {meta.emoji} {meta.displayTitle}
+                          </h2>
+                          <p className="text-xs font-medium text-ink-soft sm:text-sm">
+                            {meta.subtitle}
+                          </p>
+                        </div>
+                      </div>
 
-        {POLES.map((pole) => {
-          const categories = produitsParPole[pole.value];
-          const nomsCategories = Object.keys(categories);
-          if (nomsCategories.length === 0) return null;
-
-          return (
-            <section
-              key={pole.value}
-              ref={(el) => {
-                sectionRefs.current[pole.value] = el;
-              }}
-              data-pole={pole.value}
-              className="scroll-mt-16 rounded-card border border-line bg-surface p-5"
-            >
-              <h2 className="mb-4 font-display text-lg font-extrabold text-orange">{pole.label}</h2>
-              <div className="flex flex-col gap-4">
-                {nomsCategories.map((nomCategorie) => (
-                  <div
-                    key={nomCategorie}
-                    ref={(el) => {
-                      categorieRefs.current[`${pole.value}::${nomCategorie}`] = el;
-                    }}
-                    data-categorie={`${pole.value}::${nomCategorie}`}
-                    className="scroll-mt-16"
-                  >
-                    <h3 className="mb-2 text-sm font-bold text-ink-soft">{nomCategorie}</h3>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {categories[nomCategorie].map((p) => {
-                        const quantiteAjoutee = panier[cleLigne(p.id)]?.quantite ?? 0;
-                        return (
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-paper px-3 py-1 text-xs font-extrabold text-ink-soft border border-line">
+                          {section.items.length} choix
+                        </span>
+                        {activeCategory !== "all" && !section.isSearch && categories.length > 1 && (
                           <button
-                            key={p.id}
-                            onClick={() => ajouter(p)}
-                            className={`relative overflow-hidden rounded-[11px] border bg-paper text-left transition active:scale-[0.97] ${
-                              quantiteAjoutee > 0 ? "border-orange" : "border-line hover:border-orange"
-                            }`}
+                            type="button"
+                            onClick={() => setActiveCategory("all")}
+                            className="text-xs font-bold text-orange hover:underline"
                           >
-                            {quantiteAjoutee > 0 && (
-                              <span className="absolute right-1.5 top-1.5 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-orange px-1.5 text-xs font-extrabold text-white shadow">
-                                {quantiteAjoutee}
-                              </span>
-                            )}
-                            <div className="aspect-square w-full bg-line/20">
-                              {p.imageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={p.imageUrl}
-                                  alt={p.nom}
-                                  loading="lazy"
-                                  decoding="async"
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center text-ink-soft opacity-30">
-                                  <svg
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth={1.8}
-                                    className="h-8 w-8"
-                                  >
-                                    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
-                                    <circle cx="9" cy="10" r="1.6" fill="currentColor" stroke="none" />
-                                    <path d="m5 17 5-5 3 3 3-3.5 3.5 4" />
-                                  </svg>
-                                </div>
-                              )}
-                            </div>
-                            <div className="px-3 py-2.5">
-                              <div className="text-sm font-bold text-ink">{p.nom}</div>
-                              <div className="text-xs font-bold text-orange">
-                                {p.prix.toLocaleString("fr-FR")} F
-                              </div>
-                            </div>
+                            Tout voir →
                           </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Grille de cartes produits */}
+                    <div className="grid grid-cols-1 gap-3.5 min-[420px]:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+                      {section.items.map((p, idx) => {
+                        const cle = cleLigne(p.id);
+                        const quantite = panier[cle]?.quantite ?? 0;
+                        return (
+                          <ProductCard
+                            key={p.id}
+                            produit={p}
+                            index={idx}
+                            quantite={quantite}
+                            onAdd={() => ajouter(p)}
+                            onIncrement={() => changerQuantite(cle, 1)}
+                            onDecrement={() => changerQuantite(cle, -1)}
+                          />
                         );
                       })}
                     </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-      </div>
-
-      {nombreArticles > 0 && (
-        <button
-          onClick={() =>
-            document.getElementById("panier-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })
-          }
-          className="fixed inset-x-4 bottom-4 z-20 flex items-center justify-between rounded-[14px] bg-orange px-4 py-3 text-white shadow-lg transition active:scale-[0.98] lg:hidden"
-        >
-          <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-white/25 px-1.5 text-sm font-extrabold">
-            {nombreArticles}
-          </span>
-          <span className="font-display text-sm font-extrabold">Voir mon panier</span>
-          <span className="text-sm font-extrabold">{total.toLocaleString("fr-FR")} F</span>
-        </button>
-      )}
-
-      <aside
-        id="panier-panel"
-        className="flex h-fit scroll-mt-6 flex-col gap-4 rounded-card border border-line bg-surface p-5 lg:sticky lg:top-6"
-      >
-        <h2 className="font-display text-lg font-extrabold text-ink">Votre commande</h2>
-
-        {lignes.length === 0 ? (
-          <p className="text-sm text-ink-soft opacity-70">Aucun article sélectionné.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {lignes.map((l) => {
-              const p = produits.find((prod) => prod.id === l.produit_id);
-              return (
-                <li key={l.cle} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate text-ink">
-                    {p?.nom}
-                    {l.avecPoints && (
-                      <span className="ml-1 text-xs font-bold text-green">(points)</span>
-                    )}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => changerQuantite(l.cle, -1)}
-                      className="rounded-[6px] border border-line px-1.5 text-ink-soft hover:text-orange"
-                    >
-                      −
-                    </button>
-                    <span className="w-4 text-center font-bold text-ink">{l.quantite}</span>
-                    <button
-                      onClick={() => changerQuantite(l.cle, 1)}
-                      disabled={l.avecPoints && (p?.coutPoints ?? 0) > pointsRestants}
-                      className="rounded-[6px] border border-line px-1.5 text-ink-soft hover:text-orange disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <span className="w-16 text-right font-bold text-ink">
-                    {l.avecPoints
-                      ? `${(p?.coutPoints ?? 0) * l.quantite} pts`
-                      : `${((p?.prix ?? 0) * l.quantite).toLocaleString("fr-FR")} F`}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        <div className="flex flex-col gap-1 border-t border-line pt-3">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-ink-soft">Sous-total</span>
-            <span className="text-ink">{sousTotal.toLocaleString("fr-FR")} F</span>
+                  </section>
+                );
+              })
+            )}
           </div>
-          {zonesLivraison.length > 0 && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-ink-soft">Livraison</span>
-              <span className="text-ink">
-                {zoneChoisie ? `${fraisLivraison.toLocaleString("fr-FR")} F` : "—"}
+
+          {/* Colonne droite : Panier interactif */}
+          <CartSidebar
+            lignes={lignes}
+            produits={produits}
+            zonesLivraison={zonesLivraison}
+            zoneLivraisonId={zoneLivraisonId}
+            onZoneChange={setZoneLivraisonId}
+            clientNom={clientNom}
+            onNomChange={setClientNom}
+            clientTelephone={clientTelephone}
+            onTelephoneChange={setClientTelephone}
+            adresseLivraison={adresseLivraison}
+            onAdresseChange={setAdresseLivraison}
+            modePaiement={modePaiement}
+            onModePaiementChange={setModePaiement}
+            sousTotal={sousTotal}
+            fraisLivraison={fraisLivraison}
+            total={total}
+            pointsEngages={pointsEngages}
+            pointsRestants={pointsRestants}
+            nombreArticles={nombreArticles}
+            onChangerQuantite={changerQuantite}
+            onSupprimerLigne={supprimerLigne}
+            onPayer={payer}
+            isPending={isPending}
+            message={message}
+          />
+        </div>
+      </main>
+
+      {/* Barre panier flottante sur mobile */}
+      <AnimatePresence>
+        {nombreArticles > 0 && (
+          <motion.button
+            type="button"
+            initial={{ y: 80, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 80, opacity: 0 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={() =>
+              document
+                .getElementById("panier-panel")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+            className="fixed inset-x-4 bottom-4 z-30 flex items-center justify-between rounded-2xl bg-gradient-to-r from-[#FF6B00] via-[#FF8A00] to-[#F59E0B] px-4 py-3.5 text-white shadow-glow lg:hidden"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-white px-2 text-xs font-black text-orange">
+                {nombreArticles}
+              </span>
+              <span className="flex items-center gap-1.5 font-display text-sm font-extrabold">
+                <ShoppingBag className="h-4 w-4" />
+                Voir mon panier
               </span>
             </div>
-          )}
-          {pointsEngages > 0 && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-ink-soft">Points utilisés</span>
-              <span className="font-bold text-green">-{pointsEngages} pts</span>
-            </div>
-          )}
-          <div className="flex items-center justify-between">
-            <span className="font-bold text-ink-soft">Total</span>
-            <span className="font-display text-lg font-extrabold text-ink">
-              {total.toLocaleString("fr-FR")} F
+            <span className="font-display text-sm font-black">
+              {total.toLocaleString("fr-FR")} F CFA
             </span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <input
-            value={clientNom}
-            onChange={(e) => setClientNom(e.target.value)}
-            placeholder="Votre nom"
-            className="rounded-[9px] border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-orange"
-          />
-          <input
-            value={clientTelephone}
-            onChange={(e) => setClientTelephone(e.target.value)}
-            placeholder="Votre numéro de téléphone"
-            type="tel"
-            className="rounded-[9px] border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-orange"
-          />
-          {zonesLivraison.length > 0 && (
-            <select
-              value={zoneLivraisonId}
-              onChange={(e) => setZoneLivraisonId(e.target.value)}
-              className="rounded-[9px] border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-orange"
-            >
-              <option value="">Choisir votre zone de livraison</option>
-              {zonesLivraison.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.nom} — {z.frais.toLocaleString("fr-FR")} F
-                </option>
-              ))}
-            </select>
-          )}
-          <input
-            value={adresseLivraison}
-            onChange={(e) => setAdresseLivraison(e.target.value)}
-            placeholder="Adresse précise (rue, repère...)"
-            className="rounded-[9px] border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-orange"
-          />
-        </div>
-
-        <div className="flex items-center gap-2 rounded-[9px] border border-line bg-paper px-3 py-2">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4 shrink-0 text-orange">
-            <path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2z" />
-            <path d="m9 12 2 2 4-4" />
-          </svg>
-          <span className="text-xs font-bold text-ink-soft">Paiement via <span className="text-orange">Wave</span></span>
-        </div>
-
-        <button
-          onClick={payer}
-          disabled={lignes.length === 0 || isPending}
-          className="rounded-[11px] bg-orange px-4 py-2.5 text-center font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {isPending ? "Redirection..." : `Payer ${total.toLocaleString("fr-FR")} F`}
-        </button>
-
-        {message && <p className="text-sm font-bold text-red-600">{message}</p>}
-      </aside>
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -14,17 +14,27 @@ export default async function AccueilPage() {
 
   if (!restaurantId) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-10">
-        <p className="text-ink-soft">Configuration manquante (NEXT_PUBLIC_RESTAURANT_ID).</p>
+      <div className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-4 py-12 text-center">
+        <div className="rounded-3xl border border-line bg-surface p-8 shadow-warm">
+          <p className="font-display text-lg font-bold text-ink">
+            Configuration manquante (NEXT_PUBLIC_RESTAURANT_ID).
+          </p>
+        </div>
       </div>
     );
   }
 
   if (await restaurantSuspendu(restaurantId)) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-10">
-        <h1 className="font-display text-2xl font-extrabold text-ink">Sari Food</h1>
-        <p className="mt-3 text-ink-soft">{MESSAGE_COMMANDES_INDISPONIBLES}</p>
+      <div className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-4 py-12 text-center">
+        <div className="rounded-3xl border border-line bg-surface p-8 shadow-warm">
+          <h1 className="font-display text-2xl font-black text-ink">
+            Sari <span className="text-orange">Food</span>
+          </h1>
+          <p className="mt-3 text-sm font-medium text-ink-soft">
+            {MESSAGE_COMMANDES_INDISPONIBLES}
+          </p>
+        </div>
       </div>
     );
   }
@@ -33,7 +43,9 @@ export default async function AccueilPage() {
   const [{ data: produits }, { data: zonesLivraison }] = await Promise.all([
     supabase
       .from("produits")
-      .select("id, nom, prix, actif, categorie_id, image_url, cout_points, categories_produits(nom, pole)")
+      .select(
+        "id, nom, prix, actif, categorie_id, image_url, cout_points, categories_produits(nom, pole)",
+      )
       .eq("restaurant_id", restaurantId)
       .eq("actif", true)
       .order("nom"),
@@ -64,25 +76,35 @@ export default async function AccueilPage() {
       | "fastfood",
   }));
 
-  return (
-    <div className="mx-auto flex min-w-0 max-w-5xl flex-col gap-6 px-4 py-6">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="font-display text-2xl font-extrabold text-ink">Sari Food</h1>
-          <span className="text-sm text-ink-soft">Commander en ligne</span>
+  if (produitsMenu.length === 0) {
+    return (
+      <div className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 px-4 py-10">
+        <header className="flex items-center justify-between rounded-3xl border border-line bg-surface px-5 py-4 shadow-warm">
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/sari-logo.png" alt="Sari Food" className="h-9 w-auto object-contain" />
+            <span className="font-display text-xl font-black text-ink">
+              Sari <span className="text-orange">Food</span>
+            </span>
+          </div>
+          <Link
+            href="/mes-commandes"
+            className="rounded-2xl bg-gradient-to-r from-[#FF6B00] to-[#FF8A00] px-4 py-2 text-sm font-bold text-white shadow-glow"
+          >
+            Mes Commandes 🛍️
+          </Link>
+        </header>
+        <div className="rounded-3xl border border-line bg-surface p-10 text-center shadow-warm">
+          <p className="font-display text-lg font-bold text-ink">
+            Le menu est en cours de préparation 🍽️
+          </p>
+          <p className="mt-1 text-sm text-ink-soft">
+            Revenez dans quelques instants pour découvrir nos délices du jour !
+          </p>
         </div>
-        <Link href="/mes-commandes" className="text-sm font-bold text-orange hover:underline">
-          Mes commandes
-        </Link>
-      </header>
+      </div>
+    );
+  }
 
-      {produitsMenu.length === 0 ? (
-        <p className="text-sm text-ink-soft opacity-70">
-          Le menu n&apos;est pas disponible pour le moment.
-        </p>
-      ) : (
-        <MenuClient produits={produitsMenu} zonesLivraison={zones} />
-      )}
-    </div>
-  );
+  return <MenuClient produits={produitsMenu} zonesLivraison={zones} />;
 }

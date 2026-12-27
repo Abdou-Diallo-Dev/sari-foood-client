@@ -2,7 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MESSAGE_COMMANDES_INDISPONIBLES, restaurantSuspendu } from "@/lib/restaurant-suspendu";
-import { type PanierItem, type ModePaiement, WAVE_PAYMENT_URL } from "@/lib/types";
+import { type PanierItem, type ModePaiement } from "@/lib/types";
 
 // Pas de solde stocké : on additionne le ledger points_fidelite_mouvements
 // (+1/commande payée, -coût lors d'un échange — cf. migration 0031).
@@ -56,7 +56,7 @@ export async function creerCommandeEnLigne(params: {
   if (!clientTelephone) return { error: "Le numéro de téléphone est obligatoire." };
   if (!adresseLivraison) return { error: "L'adresse de livraison est obligatoire." };
   if (params.panier.length === 0) return { error: "Le panier est vide." };
-  if (params.modePaiement !== "wave") {
+  if (params.modePaiement !== "wave" && params.modePaiement !== "orange_money") {
     return { error: "Moyen de paiement invalide." };
   }
 
@@ -211,7 +211,7 @@ export async function creerCommandeEnLigne(params: {
           restaurant_id: restaurantId,
           destinataire_id: u.id,
           type: "commande_en_ligne",
-          message: `Nouvelle commande en ligne de ${clientNom} (${total.toLocaleString("fr-FR")} F) — Paiement Wave à confirmer`,
+          message: `Nouvelle commande en ligne de ${clientNom} (${total.toLocaleString("fr-FR")} F) — Paiement ${params.modePaiement === "orange_money" ? "Orange Money" : "Wave"} à confirmer`,
           lien: "/pos",
         }))
       );

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 export type TicketCommande = {
   numero: number;
   total: number;
@@ -46,12 +48,12 @@ export function TicketClient({
         >
           Télécharger / Imprimer
         </button>
-        <a
+        <Link
           href="/"
           className="rounded-[9px] border border-line px-4 py-2 text-sm font-bold text-ink-soft"
         >
           Retour à l&apos;accueil
-        </a>
+        </Link>
       </div>
 
       <div className="mx-auto flex w-[80mm] flex-col gap-3 border border-line bg-white p-4 text-xs text-ink">
