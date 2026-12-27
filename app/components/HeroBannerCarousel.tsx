@@ -33,12 +33,11 @@ export function HeroBannerCarousel() {
 
   useEffect(() => {
     if (isPaused || bannerMedia.length <= 1) return;
-    const delay = currentIsVideo ? 7000 : 4000;
     const timer = setTimeout(() => {
       setIndex((prev) => (prev + 1) % bannerMedia.length);
-    }, delay);
+    }, 5000);
     return () => clearTimeout(timer);
-  }, [index, isPaused, currentIsVideo]);
+  }, [index, isPaused]);
 
   return (
     <section
