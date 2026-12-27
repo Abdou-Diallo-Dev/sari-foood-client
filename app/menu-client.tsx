@@ -83,11 +83,29 @@ export function MenuClient({
     return fast?.key ?? categories[0]?.key ?? "all";
   }, [categories]);
 
-  const [activeCategory, setActiveCategory] = useState<string>(defaultCategoryKey);
+  const [activeCategory, setActiveCategory] = useState<string>("all");
   const [visibleCategoryKey, setVisibleCategoryKey] = useState<string>(defaultCategoryKey);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+  const scrollLockUntilRef = useRef<number>(0);
 
-  // Scroll Spy : quand "Tout le menu" est affiché, suit la section visible à l'écran
+  function handleSelectCategory(key: string) {
+    setActiveCategory("all");
+    if (key === "all") {
+      const firstKey = categories[0]?.key;
+      if (firstKey) {
+        setVisibleCategoryKey(firstKey);
+        scrollLockUntilRef.current = Date.now() + 650;
+        sectionRefs.current[firstKey]?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      return;
+    }
+
+    setVisibleCategoryKey(key);
+    scrollLockUntilRef.current = Date.now() + 650;
+    sectionRefs.current[key]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // Scroll Spy : suit automatiquement la section visible à l'écran dès le chargement
   useEffect(() => {
     if (activeCategory !== "all" || recherche.trim().length > 0) return;
     if (categories.length === 0) return;
@@ -98,6 +116,7 @@ export function MenuClient({
 
     const observer = new IntersectionObserver(
       (entries) => {
+        if (Date.now() < scrollLockUntilRef.current) return;
         const visibles = entries
           .filter((e) => e.isIntersecting)
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
@@ -346,7 +365,7 @@ export function MenuClient({
             categories={categories}
             selectedFilter={activeCategory}
             highlightedCategoryKey={visibleCategoryKey}
-            onSelect={setActiveCategory}
+            onSelect={handleSelectCategory}
             totalCount={produits.length}
           />
         )}
