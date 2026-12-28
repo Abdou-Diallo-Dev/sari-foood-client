@@ -15,7 +15,10 @@ const bannerMedia = [
   "/images/slide1.jpg",
   "/images/slide2.jpg",
   "/images/slide3.jpg",
-  "/images/slide4.jpg",
+  "/images/gateau1.jpg",
+  "/images/gateau2.jpg",
+  "/images/gateau3.jpg",
+  "/images/gateau4.jpg",
   "/images/slide5.jpg",
 ];
 
@@ -37,10 +40,10 @@ export function HeroBannerCarousel() {
   useEffect(() => {
     if (isPaused || bannerMedia.length <= 1) return;
     const delay = currentIsVideo ? 5000 : 2000;
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       setIndex((prev) => (prev + 1) % bannerMedia.length);
     }, delay);
-    return () => clearTimeout(timer);
+    return () => window.clearTimeout(timer);
   }, [index, isPaused, currentIsVideo]);
 
   // Force la lecture muette sur iOS Safari (contournement du bug React sur l'attribut muted)
@@ -60,8 +63,12 @@ export function HeroBannerCarousel() {
 
   return (
     <section
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setIsPaused(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse") setIsPaused(false);
+      }}
       aria-label="Présentation Sari Food"
       className="relative h-[265px] overflow-hidden rounded-3xl bg-stone-900 shadow-warm-lg sm:h-[300px] md:h-[330px] lg:h-[360px]"
     >
