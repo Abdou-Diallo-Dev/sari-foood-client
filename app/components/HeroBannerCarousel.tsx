@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Flame, Gift, Truck } from "lucide-react";
 
 // Remplacez ou ajoutez simplement vos images (/images/...) ou vidéos (/videos/...) ici :
 // Formats vidéo supportés : .mp4, .webm, .mov, .m4v
@@ -63,11 +62,12 @@ export function HeroBannerCarousel() {
     <section
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="relative overflow-hidden rounded-3xl bg-stone-900 p-5 text-white shadow-warm-lg sm:p-8"
+      aria-label="Présentation Sari Food"
+      className="relative h-[265px] overflow-hidden rounded-3xl bg-stone-900 shadow-warm-lg sm:h-[300px] md:h-[330px] lg:h-[360px]"
     >
-      {/* Carrousel d'images et de vidéos pleine largeur (100% largeur et hauteur) */}
+      {/* Carrousel d'images et de vidéos pleine largeur sans texte */}
       <div className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden">
-        {/* Image poster toujours présente sous les vidéos pour éviter tout écran noir au chargement */}
+        {/* Image poster toujours présente sous les vidéos pour éviter tout écran noir */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={FALLBACK_POSTER}
@@ -113,67 +113,38 @@ export function HeroBannerCarousel() {
           )}
         </AnimatePresence>
 
-        {/* Voile sombre léger et transparent pour assurer la lisibilité du texte blanc */}
+        {/* Léger dégradé uniquement en bas pour garder les points indicateurs bien visibles */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-black/15"
+          className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 to-transparent"
         />
       </div>
 
-      {/* Contenu texte à gauche + badges */}
-      <div className="relative z-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-        <div className="max-w-xl space-y-2">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold backdrop-blur-md">
-            <Flame className="h-3.5 w-3.5 text-amber-300" />
-            <span>Préparé frais chaque jour à Mbour</span>
-          </div>
-          <h1 className="font-display text-2xl font-black tracking-tight drop-shadow-md sm:text-3xl">
-            Faites-vous plaisir chez Sari{" "}
-            <span className="whitespace-nowrap">Food 😋</span>
-          </h1>
-          <p className="max-w-lg text-xs font-medium leading-relaxed text-white/95 drop-shadow sm:text-sm">
-            Pâtisseries dorées, snacks croustillants, glaces onctueuses et boissons fraîches livrés
-            chauds chez vous en 25-40 min.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <div className="flex items-center gap-2 rounded-2xl border border-white/15 bg-black/30 px-3.5 py-2 text-xs font-bold backdrop-blur-md">
-              <Truck className="h-4 w-4 shrink-0 text-amber-300" />
-              <span>Livraison express</span>
-            </div>
-            <div className="flex items-center gap-2 rounded-2xl border border-white/15 bg-black/30 px-3.5 py-2 text-xs font-bold backdrop-blur-md">
-              <Gift className="h-4 w-4 shrink-0 text-amber-300" />
-              <span>+1 pt fidélité / commande</span>
-            </div>
-          </div>
+      {/* Points indicateurs discrets en bas à droite */}
+      {bannerMedia.length > 1 && (
+        <div
+          className="absolute bottom-3.5 right-3.5 z-10 flex items-center gap-1.5 rounded-full bg-black/35 px-2.5 py-1.5 backdrop-blur-md"
+          role="tablist"
+          aria-label="Diapositives de la bannière"
+        >
+          {bannerMedia.map((src, i) => {
+            const active = i === index;
+            return (
+              <button
+                key={src}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-label={`Afficher le média ${i + 1}`}
+                onClick={() => setIndex(i)}
+                className={`h-2 rounded-full transition-all duration-300 ${
+                  active ? "w-6 bg-white" : "w-2 bg-white/55 hover:bg-white/85"
+                }`}
+              />
+            );
+          })}
         </div>
-
-        {/* Points indicateurs discrets en bas à droite */}
-        {bannerMedia.length > 1 && (
-          <div
-            className="flex items-center gap-1.5 self-end rounded-full bg-black/35 px-2.5 py-1.5 backdrop-blur-md"
-            role="tablist"
-            aria-label="Diapositives de la bannière"
-          >
-            {bannerMedia.map((src, i) => {
-              const active = i === index;
-              return (
-                <button
-                  key={src}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-label={`Afficher le média ${i + 1}`}
-                  onClick={() => setIndex(i)}
-                  className={`h-2 rounded-full transition-all duration-300 ${
-                    active ? "w-6 bg-white" : "w-2 bg-white/55 hover:bg-white/85"
-                  }`}
-                />
-              );
-            })}
-          </div>
-        )}
-      </div>
+      )}
     </section>
   );
 }

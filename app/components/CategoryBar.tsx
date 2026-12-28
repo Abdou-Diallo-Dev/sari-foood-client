@@ -86,7 +86,7 @@ export function CategoryBar({
 
   return (
     <>
-      <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
+      <div ref={sentinelRef} aria-hidden="true" className="-mb-3 -mt-6 h-px w-full" />
       <div
         style={{ top: `${stickyTop}px` }}
         className={`sticky z-20 -mx-4 px-4 transition-all duration-200 sm:-mx-6 sm:px-6 ${
