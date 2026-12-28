@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 // Remplacez ou ajoutez simplement vos images (/images/...) ou vidéos (/videos/...) ici :
 // Formats vidéo supportés : .mp4, .webm, .mov, .m4v
@@ -28,10 +27,23 @@ function isVideoSrc(src: string): boolean {
   return /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(src);
 }
 
+function forcePlayMuted(video: HTMLVideoElement | null) {
+  if (!video) return;
+  video.defaultMuted = true;
+  video.muted = true;
+  video.playsInline = true;
+  video.setAttribute("muted", "");
+  video.setAttribute("playsinline", "");
+  const p = video.play();
+  if (p !== undefined) {
+    p.catch(() => {});
+  }
+}
+
 export function HeroBannerCarousel() {
   const [index, setIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
 
   const currentSrc = bannerMedia[index];
   const currentIsVideo = isVideoSrc(currentSrc);
@@ -46,20 +58,66 @@ export function HeroBannerCarousel() {
     return () => window.clearTimeout(timer);
   }, [index, isPaused, currentIsVideo]);
 
-  // Force la lecture muette sur iOS Safari (contournement du bug React sur l'attribut muted)
+  // Lance immédiatement la vidéo active et met en pause les vidéos inactives
   useEffect(() => {
-    if (!currentIsVideo) return;
-    const video = videoRef.current;
-    if (!video) return;
-    video.defaultMuted = true;
-    video.muted = true;
-    const playPromise = video.play();
-    if (playPromise !== undefined) {
-      playPromise.catch(() => {
-        // Mode économie d'énergie iOS : l'image poster sous-jacente reste affichée proprement
-      });
+    for (const src of bannerMedia) {
+      if (!isVideoSrc(src)) continue;
+      const vid = videoRefs.current[src];
+      if (!vid) continue;
+      if (src === currentSrc) {
+        if (vid.readyState >= 2) {
+          try {
+            vid.currentTime = 0;
+          } catch {
+            // ignore si non seekable
+          }
+        }
+        forcePlayMuted(vid);
+      } else {
+        vid.pause();
+      }
     }
+
+    if (!currentIsVideo) return;
+    const activeVideo = videoRefs.current[currentSrc];
+    if (!activeVideo) return;
+
+    const onReady = () => forcePlayMuted(activeVideo);
+    activeVideo.addEventListener("loadedmetadata", onReady);
+    activeVideo.addEventListener("loadeddata", onReady);
+    activeVideo.addEventListener("canplay", onReady);
+    activeVideo.addEventListener("canplaythrough", onReady);
+
+    // Filet de sécurité : si iOS diffère l'autoplay avant le premier geste, lance dès le 1er toucher/scroll
+    const onFirstGesture = () => {
+      if (activeVideo.paused) forcePlayMuted(activeVideo);
+    };
+    window.addEventListener("touchstart", onFirstGesture, { passive: true, once: true });
+    window.addEventListener("pointerdown", onFirstGesture, { passive: true, once: true });
+
+    return () => {
+      activeVideo.removeEventListener("loadedmetadata", onReady);
+      activeVideo.removeEventListener("loadeddata", onReady);
+      activeVideo.removeEventListener("canplay", onReady);
+      activeVideo.removeEventListener("canplaythrough", onReady);
+      window.removeEventListener("touchstart", onFirstGesture);
+      window.removeEventListener("pointerdown", onFirstGesture);
+    };
   }, [currentSrc, currentIsVideo]);
+
+  const setVideoRef = useCallback(
+    (src: string) => (el: HTMLVideoElement | null) => {
+      videoRefs.current[src] = el;
+      if (el) {
+        el.defaultMuted = true;
+        el.muted = true;
+        el.playsInline = true;
+        el.setAttribute("muted", "");
+        el.setAttribute("playsinline", "");
+      }
+    },
+    [],
+  );
 
   return (
     <section
@@ -72,9 +130,8 @@ export function HeroBannerCarousel() {
       aria-label="Présentation Sari Food"
       className="relative h-[265px] overflow-hidden rounded-3xl bg-stone-900 shadow-warm-lg sm:h-[300px] md:h-[330px] lg:h-[360px]"
     >
-      {/* Carrousel d'images et de vidéos pleine largeur sans texte */}
+      {/* Tous les médias restent montés pour éviter le blocage d'autoplay lors des transitions */}
       <div className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden">
-        {/* Image poster toujours présente sous les vidéos pour éviter tout écran noir */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={FALLBACK_POSTER}
@@ -83,47 +140,46 @@ export function HeroBannerCarousel() {
           className="absolute inset-0 h-full w-full object-cover object-center"
         />
 
-        <AnimatePresence initial={false} mode="sync">
-          {currentIsVideo ? (
-            <motion.video
-              ref={videoRef}
-              key={currentSrc}
-              src={encodeURI(currentSrc)}
-              poster={FALLBACK_POSTER}
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload="auto"
-              onCanPlay={(e) => {
-                const v = e.currentTarget;
-                v.muted = true;
-                v.play().catch(() => {});
-              }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.6, ease: "easeOut" }}
-              className="absolute inset-0 h-full w-full object-cover object-center"
-            />
-          ) : (
-            <motion.img
-              key={currentSrc}
-              src={currentSrc}
-              alt={`Spécialité Sari Food ${index + 1}`}
-              initial={{ opacity: 0, scale: 1.03 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.6, ease: "easeOut" }}
-              className="absolute inset-0 h-full w-full object-cover object-center"
-            />
-          )}
-        </AnimatePresence>
+        {bannerMedia.map((src, i) => {
+          const isActive = i === index;
+          if (isVideoSrc(src)) {
+            return (
+              <video
+                key={src}
+                ref={setVideoRef(src)}
+                src={encodeURI(src)}
+                poster={FALLBACK_POSTER}
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="auto"
+                className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ease-out ${
+                  isActive ? "z-[1] opacity-100" : "z-0 opacity-0"
+                }`}
+              />
+            );
+          }
 
-        {/* Léger dégradé uniquement en bas pour garder les points indicateurs bien visibles */}
+          return (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={src}
+              src={src}
+              alt={`Spécialité Sari Food ${i + 1}`}
+              loading={i <= 5 ? "eager" : "lazy"}
+              decoding="async"
+              className={`absolute inset-0 h-full w-full object-cover object-center transition-all duration-500 ease-out ${
+                isActive ? "z-[1] scale-100 opacity-100" : "z-0 scale-[1.03] opacity-0"
+              }`}
+            />
+          );
+        })}
+
+        {/* Léger dégradé en bas pour garder les points indicateurs bien visibles */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 to-transparent"
+          className="absolute inset-x-0 bottom-0 z-[2] h-20 bg-gradient-to-t from-black/35 to-transparent"
         />
       </div>
 
